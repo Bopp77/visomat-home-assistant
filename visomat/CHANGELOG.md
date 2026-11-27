@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.7
+- Garmin Connect: Robuste Erkennung fataler Authentifizierungs- und MFA-Fehler
+  (adaptiert aus BLE Scale Sync). Im Fehlerfall wird eine detaillierte und
+  benutzerfreundliche Handlungsanweisung im Log ausgegeben, wie der interaktive
+  MFA-Login manuell durchgeführt werden kann.
+- Fehlerbehandlung: Verhindern von endlosen Login-Versuchen und IP-Sperren,
+  indem der Supervisor nach einem fatalen Auth-Fehler für eine Stunde pausiert.
+
 ## 0.2.6
 - README: Betriebsmodell dokumentiert (visomat Dauerbetrieb + Waage on-demand
   via switch.ble_scale_sync, Watchdog, Cleanup-Automation).
