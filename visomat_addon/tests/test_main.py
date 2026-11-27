@@ -77,3 +77,27 @@ def test_supervise_restarts_failing_service():
     count = asyncio.run(scenario())  # must not raise despite repeated failures
     assert count >= 2
 
+
+def test_supervise_catches_fatal_authentication_error():
+    from garmin_sync.garmin_uploader import FatalAuthenticationError
+
+    attempts = 0
+
+    async def run(_stop):
+        nonlocal attempts
+        attempts += 1
+        raise FatalAuthenticationError("Credentials invalid or MFA required")
+
+    async def scenario():
+        stop = asyncio.Event()
+        # Ensure we don't actually wait 3600 seconds in the test, so we set stop.set() immediately
+        task = asyncio.create_task(_supervise(run, stop, "test garmin", base_delay=0.01))
+        await asyncio.sleep(0.02)
+        stop.set()
+        await task
+        return attempts
+
+    count = asyncio.run(scenario())
+    assert count == 1  # Should only run once and enter the 3600-second backoff loop (which was interrupted by stop.set())
+
+

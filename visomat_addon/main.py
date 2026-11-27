@@ -19,6 +19,7 @@ import logging
 import signal
 
 from garmin_sync.config import load_config as load_garmin_config
+from garmin_sync.garmin_uploader import FatalAuthenticationError
 from garmin_sync.main import run_syncer
 from visomat_bt.config import load_config as load_visomat_config
 from visomat_bt.main import run_gateway
@@ -48,6 +49,25 @@ async def _supervise(run, stop: asyncio.Event, service: str, base_delay: float =
             return
         except asyncio.CancelledError:
             raise
+        except FatalAuthenticationError as exc:
+            LOGGER.critical(
+                "\n"
+                "========================================================================\n"
+                "[Garmin Sync] FATALER AUTHENTIFIZIERUNGSFEHLER!\n"
+                "Garmin Connect hat die Anmeldung abgewiesen oder fordert MFA (Multi-Factor-Authentication).\n"
+                "Bitte führen Sie den interaktiven Login einmalig manuell im Container aus, um neue Tokens zu generieren:\n\n"
+                "    docker exec -it <container_name> python -m garmin_sync.main --login\n\n"
+                "Details: %s\n"
+                "Starte Garmin-Sync erst in 1 Stunde wieder, um eine IP-Sperre zu verhindern.\n"
+                "========================================================================\n",
+                exc,
+            )
+            # Use 3600 seconds delay to avoid rate-limiting
+            delay = 3600
+            try:
+                await asyncio.wait_for(stop.wait(), delay)
+            except TimeoutError:
+                pass
         except Exception as exc:  # noqa: BLE001 - supervision must never die
             retries += 1
             delay = min(30, base_delay * retries)

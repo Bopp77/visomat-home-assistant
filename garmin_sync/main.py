@@ -6,8 +6,10 @@ import argparse
 import asyncio
 import logging
 import signal
+import sys
 
 from .config import load_config
+from .garmin_uploader import FatalAuthenticationError
 from .syncer import Syncer
 
 LOGGER = logging.getLogger("garmin_sync.main")
@@ -68,6 +70,19 @@ def main() -> None:
     cfg = load_config(args.config)
     try:
         asyncio.run(amain(cfg, login_only=args.login))
+    except FatalAuthenticationError as exc:
+        LOGGER.critical(
+            "\n"
+            "========================================================================\n"
+            "[Garmin Sync] FATALER AUTHENTIFIZIERUNGSFEHLER!\n"
+            "Garmin Connect hat die Anmeldung abgewiesen oder fordert MFA (Multi-Factor-Authentication).\n"
+            "Bitte führen Sie den interaktiven Login einmalig manuell aus, um neue Tokens zu generieren:\n\n"
+            "    python -m garmin_sync.main --login\n\n"
+            "Details: %s\n"
+            "========================================================================\n",
+            exc,
+        )
+        sys.exit(1)
     except KeyboardInterrupt:
         pass
 

@@ -21,6 +21,42 @@ from .mqtt_listener import Measurement
 LOGGER = logging.getLogger("garmin_sync.garmin_uploader")
 
 
+class FatalAuthenticationError(Exception):
+    """Exception raised for fatal, non-retryable Garmin authentication errors."""
+
+
+def is_fatal_auth_error(exc: Exception) -> bool:
+    """Check if the exception chain indicates a fatal authentication failure."""
+    current: Exception | None = exc
+    while current is not None:
+        # Check HTTP status code
+        status = None
+        for attr in ("status_code", "response"):
+            val = getattr(current, attr, None)
+            if isinstance(val, int):
+                status = val
+                break
+            elif val is not None and hasattr(val, "status_code"):
+                status = getattr(val, "status_code")
+                if isinstance(status, int):
+                    break
+        
+        if status in (401, 403):
+            return True
+            
+        # Check error string patterns
+        msg = str(current)
+        if any(pat in msg for pat in ("401", "403", "MFA", "multi-factor", "MFA-Code")):
+            return True
+        if "Username and password are required" in msg:
+            return True
+            
+        # Traverse cause / context
+        current = current.__cause__ or current.__context__
+        
+    return False
+
+
 class GarminUploader:
     """Handles Garmin authentication and blood pressure uploads."""
 
@@ -37,7 +73,15 @@ class GarminUploader:
         """
         tokenstore = str(Path(self._cfg.token_path).expanduser())
         client = Garmin(self._cfg.email, self._cfg.password, prompt_mfa=prompt_mfa)
-        client.login(tokenstore=tokenstore)
+        try:
+            client.login(tokenstore=tokenstore)
+        except GarminConnectAuthenticationError as exc:
+            if is_fatal_auth_error(exc):
+                raise FatalAuthenticationError(
+                    "Garmin-Login fehlgeschlagen (401/403/MFA erforderlich). "
+                    "Bitte führen Sie den interaktiven Login aus."
+                ) from exc
+            raise
         self._client = client
         LOGGER.info("Garmin login successful (display: %s)", client.display_name)
 

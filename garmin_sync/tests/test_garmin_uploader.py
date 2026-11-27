@@ -68,3 +68,43 @@ def test_upload_requires_auth():
         assert "not authenticated" in str(exc)
     else:
         raise AssertionError("expected RuntimeError")
+
+
+def test_is_fatal_auth_error():
+    from garmin_sync.garmin_uploader import is_fatal_auth_error
+
+    class CustomException(Exception):
+        pass
+
+    exc = CustomException("Normal error")
+    assert not is_fatal_auth_error(exc)
+
+    exc_401 = CustomException("API Error 401 - Unauthorized")
+    assert is_fatal_auth_error(exc_401)
+
+    exc_mfa = CustomException("MFA-Code required")
+    assert is_fatal_auth_error(exc_mfa)
+
+    # Test chained exceptions
+    cause_exc = CustomException("API Error 401")
+    exc_chain = CustomException("Wrapper error")
+    exc_chain.__cause__ = cause_exc
+    assert is_fatal_auth_error(exc_chain)
+
+
+def test_login_fatal_auth_raises():
+    import pytest
+    from unittest.mock import patch
+    from garminconnect import GarminConnectAuthenticationError
+    from garmin_sync.garmin_uploader import FatalAuthenticationError
+
+    uploader = GarminUploader(_FakeConfig())
+    with patch("garmin_sync.garmin_uploader.Garmin") as mock_garmin:
+        mock_instance = mock_garmin.return_value
+        mock_instance.login.side_effect = GarminConnectAuthenticationError("API Error 401 - Unauthorized")
+        
+        with pytest.raises(FatalAuthenticationError) as exc_info:
+            uploader.login()
+        
+        assert "MFA erforderlich" in str(exc_info.value) or "Login" in str(exc_info.value)
+
